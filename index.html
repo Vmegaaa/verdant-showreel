@@ -24,6 +24,8 @@ video{display:block;width:100%;height:100%;object-fit:contain}
 .strip{display:flex;align-items:center;gap:18px;margin-top:17px;min-height:28px;font-size:14px;color:#465365;flex-wrap:wrap}.meta{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}.strip strong{color:#1d2735;font-weight:500}
 .chooser{display:flex;gap:0;border:1px solid var(--blue);border-radius:6px;overflow:hidden}.chooser button{color:var(--link);padding:6px 13px;white-space:nowrap;border-right:1px solid var(--blue)}.chooser button:last-child{border:0}.chooser [aria-pressed=true]{color:#fff;background:var(--blue)}
 #status{font-size:14px;color:var(--muted);padding-top:7px}#status:empty{display:none}
+#reel #status{color:#eee;padding:5px 14px;line-height:2}
+#status a,#status button{font:inherit;color:inherit;text-decoration:underline;background:none;border:0;padding:4px;cursor:pointer}
 .noteshead{display:flex;align-items:center;justify-content:space-between;padding:32px 0 12px;border-bottom:1px solid var(--rule);font:300 27px var(--thin)}.back{font:400 14px "SF Pro","Microsoft YaHei",sans-serif;color:var(--link)}
 article{padding:34px 0 42px;border-bottom:1px solid var(--rule);scroll-margin-top:72px}.intro{display:grid;grid-template-columns:27% 1fr;gap:4%;align-items:center}
 h1{font:300 clamp(29px,3.2vw,44px)/1.23 var(--thin);margin:2px 0 7px}.tag{color:var(--muted);font-size:14px}
@@ -352,7 +354,7 @@ body .logomark span.latin,body .brand span.latin{font-size:inherit}
 <footer class="wrap"><span>影集 · 游戏与三维影像</span><button onclick="topView()">返回顶部 ↑</button></footer>
 <dialog id="about"><h2>关于影集</h2>
 <p>本页收录三个项目。点“播放影片”播放，或在“全部影片”搜索。手机可横滑封面，也可用左上角菜单。项目介绍里的小图可以直接定位镜头。</p>
-<p>点播放后才加载所选影片。手机默认省流，播放器右上角可切换高清。若无法播放，请用系统浏览器打开链接。</p>
+<p>点播放后才加载所选影片，默认流畅画质。右上角可切换标准或高清。连接慢时会自动切回流畅画质，也可点「直接播放」。</p>
 <p>《雷鸟》配乐为 Syouki_Takahashi 的《TOUGENKYO》，来自 Pixabay。《暗翼》沙地环境使用 Greg Zaal 拍摄的 Goegap，来自 Poly Haven。</p>
 <p>《暗翼》是概念载具设计。《流浪地球》主题作品为独立三维再创作，与电影官方制作无关。</p>
 <details><summary>字体与许可</summary><p>英文设为本机 SF Pro 粗体。未找到时，浏览器会用默认无衬线字体显示。中文优先使用本机楷体。随页嵌入的备用字形选自霞鹜文楷，按 SIL Open Font License 1.1 分发。</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 monospace">Copyright 2021-2026 LXGW (https://github.com/lxgw/LxgwWenKai), with Reserved Font Name &#x27;霞鹜&#x27;, &#x27;霞鶩&#x27;, &#x27;落霞孤鹜&#x27;, &#x27;落霞孤鶩&#x27; and &#x27;LXGW&#x27;. [ADDITIONAL PERMISSION] The Reserved Font Names &#x27;霞鹜&#x27;, &#x27;霞鶩&#x27;, &#x27;落霞孤鹜&#x27;, &#x27;落霞孤鶩&#x27; and &#x27;LXGW&#x27; may continue to be used in Modified Versions recompiled from the Original Version, without modifications to the font source code; or in Modified Versions subsetted or converted to other formats (e.g., WOFF/WOFF2) solely for web font delivery, provided such Modified Versions are not made available as installable desktop fonts (e.g., on mainstream platforms like Google Fonts, or third-party non-commercial platforms recognized by the author @lxgw; other web font platforms please contact the author @lxgw for confirmation).
@@ -462,6 +464,7 @@ function readMore(){by('project-'+group(current)).scrollIntoView({block:'start'}
 window.addEventListener('scroll',()=>{let v=by('theater').getBoundingClientRect().bottom>90;by('view').classList.toggle('sel',v);by('notes').classList.toggle('sel',!v)},{passive:true});
 for(const id of effects){let btn=document.createElement('button');btn.innerText=data[id].tab;btn.dataset.movie=id;btn.onclick=()=>choose(id);menu.append(btn)}
 function choose(id){
+ stopWatch();video.onloadedmetadata=null;targetTime=null;
  nonce++;pending=null;video.pause();video.removeAttribute('src');video.load();
  source=''
  current=id;let d=data[id];by('cover').src=pics[id];by('movieName').innerText=d.title;by('movieType').innerText=d.tag;by('now').innerText=d.line;by('meta').innerText=d.clock+'  ·  '+d.fps+' fps';poster.hidden=false;poster.setAttribute('aria-label','播放 '+d.title);msg.textContent='';
@@ -471,23 +474,80 @@ function choose(id){
  for(let e of menu.children)e.setAttribute('aria-pressed',e.dataset.movie===id);
  document.querySelectorAll('.indexrow').forEach(el=>{const on=el.dataset.id===group(id);el.classList.toggle('active',on);el.setAttribute('aria-pressed',on)});
 }
+let watch=0,targetTime=null,attempt=0;
+function stopWatch(){clearInterval(watch);watch=0}
+function position(){return targetTime ?? video.currentTime}
+function fileUrl(tier){return current+'-'+tier+'.mp4'+(current==='gold'&&tier!=='lite'?'?v=low-swell':'')}
+function controls(message){
+ msg.textContent=message+' ';
+ const retry=document.createElement('button'),link=document.createElement('a');
+ retry.textContent='重试';retry.onclick=()=>startStream(position(),true,0);
+ link.textContent='直接播放';link.href=fileUrl('lite')+'#t='+position().toFixed(2);
+ link.target='_blank';link.rel='noopener';
+ msg.append(retry,'　',link);
+}
+function recover(){
+ const t=position();
+ stopWatch();
+ if(quality!=='lite'){
+  quality=selector.value='lite';
+  startStream(t,true,0,'连接较慢，已切到流畅画质…');
+ }else if(attempt===0){
+  startStream(t,true,1,'正在重新连接…');
+ }else{
+  ++nonce;video.pause();targetTime=t;controls('暂时无法播放。');
+ }
+}
+function monitor(){
+ stopWatch();
+ let last=video.currentTime,at=performance.now(),hint=false;
+ watch=setInterval(()=>{
+  const now=performance.now();
+  if(document.hidden || video.paused || video.ended){at=now;return}
+  if(!video.seeking&&video.readyState>=2&&Math.abs(video.currentTime-last)>.02){
+   last=video.currentTime;at=now;hint=false;msg.replaceChildren();return;
+  }
+  const wait=now-at;
+  if(wait>5000&&!hint){hint=true;controls('正在缓冲…')}
+  if(wait>(quality==='lite'?22000:12000))recover();
+ },500);
+}
+function startStream(offset,reload=false,retries=0,note='正在连接…'){
+ stopWatch();
+ const seq=++nonce;
+ attempt=retries;targetTime=offset;msg.textContent=note;poster.hidden=true;
+ video.onloadedmetadata=null;
+ if(reload||!source||video.error){
+  source=fileUrl(quality);
+  if(reload&&retries)source+=(source.includes('?')?'&':'?')+'retry='+Date.now();
+  video.poster=pics[current];
+  video.preload='auto';video.src=source;video.load();
+ }
+ const seek=()=>{
+  if(nonce!==seq)return;
+  if(Math.abs(video.currentTime-offset)>.04)video.currentTime=offset;
+  targetTime=null;
+ };
+ if(video.readyState)seek();
+ else {video.onloadedmetadata=seek;if(offset>0)video.currentTime=offset}
+ monitor();
+ const playing=video.play();
+ if(playing)playing.catch(e=>{
+  if(nonce!==seq||e.name==='AbortError')return;
+  if(e.name==='NotAllowedError'){stopWatch();controls('请点播放键继续。')}
+  else if(!video.error) recover();
+ });
+}
 function playMovie(id,offset){
  if(current!==id)choose(id);if(!document.body.classList.contains('cinema'))topView();
- if(loading){pending=[id,offset];msg.textContent='正在连接…';return}
- const seq=++nonce;
- try{
-  if(!source){
-   source=id+'-'+quality+'.mp4'+(id==='gold'?'?v=low-swell':'');video.src=source;
-  }
-  msg.textContent='';poster.hidden=true;
-  const seek=()=>{if(nonce===seq)video.currentTime=offset};
-  if(video.readyState)seek();else video.addEventListener('loadedmetadata',seek,{once:true});
-  const result=video.play();if(result)result.catch(()=>{if(seq===nonce)msg.textContent='请点播放器中的播放键继续。'});
- }catch(e){msg.textContent='请用手机系统浏览器打开链接。'}
+ if(loading){pending=[id,offset];return}
+ startStream(offset);
 }
-video.onended=()=>{poster.hidden=false};
-video.onplaying=()=>{msg.textContent=''};
-video.onerror=()=>{if(video.getAttribute('src'))msg.textContent='影片未能加载，请重试或在系统浏览器打开链接。'};
+video.onended=()=>{stopWatch();poster.hidden=false;msg.replaceChildren()};
+video.onplay=()=>{if(source&&!watch)monitor()};
+video.onplaying=()=>{msg.replaceChildren();targetTime=null};
+video.onseeking=()=>{if(source)monitor()};
+video.onerror=()=>{if(source&&video.error)recover()};
 choose('gold');
 </script>
 <script>const edition={
@@ -592,12 +652,12 @@ function move(){
  for(let [a,bg] of views){let r=a.getBoundingClientRect();if(r.bottom>=0&&r.top<innerHeight){let k=(innerHeight-r.top)/(innerHeight+r.height);bg.style.transform=stylePref.matches?'none':'translateY('+((k-.5)*16)+'%)'}}
 }
 addEventListener('scroll',()=>{if(!queued){queued=true;requestAnimationFrame(move)}},{passive:true});head.onfocusin=()=>head.classList.remove('fold')
-let quality=matchMedia('(max-width:900px),(pointer:coarse)').matches||navigator.connection?.saveData?'mobile':'hd'
+let quality='lite'
 const selector=document.createElement('select');selector.setAttribute('aria-label','播放画质')
-selector.innerHTML='<option value="mobile">省流</option><option value="hd">高清</option>';selector.value=quality;
+selector.innerHTML='<option value="lite">流畅</option><option value="mobile">标准</option><option value="hd">高清</option>';selector.value=quality;
 selector.style.cssText='margin-left:auto;border:1px solid #918268;background:#202320;color:#fff;font:16px var(--kai);border-radius:6px;padding:4px'
 reel.querySelector('.dialogbar').insertBefore(selector,reel.querySelector('button'))
-selector.onchange=()=>{const position=video.currentTime;quality=selector.value;source='';playMovie(current,position)}
+selector.onchange=()=>{const t=position();quality=selector.value;startStream(t,true)}
 const originalPlay=playMovie;let restoreY=0;
 playMovie=function(id,offset){
  if(cinema()){
